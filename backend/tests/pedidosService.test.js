@@ -10,7 +10,7 @@ const pedidoBase = {
 };
 
 describe('pedidosService', () => {
-  test('registra productos, cantidades y total sin descontar stock antes de la venta', async () => {
+  it('registra productos, cantidades y total sin descontar stock antes de la venta', async () => {
     const { almacen, db, repos } = entorno();
     const servicio = crearPedidosService({ db, repos });
 
@@ -31,7 +31,7 @@ describe('pedidosService', () => {
     expect(db.commits).toBe(1);
   });
 
-  test('rechaza pedidos sin productos', async () => {
+  it('rechaza pedidos sin productos', async () => {
     const { db, repos } = entorno();
     const servicio = crearPedidosService({ db, repos });
 
@@ -40,7 +40,7 @@ describe('pedidosService', () => {
     expect(db.rollbacks).toBe(0);
   });
 
-  test('rechaza cantidades mayores al stock disponible', async () => {
+  it('rechaza cantidades mayores al stock disponible', async () => {
     const { almacen, db, repos } = entorno();
     const servicio = crearPedidosService({ db, repos });
 
@@ -53,7 +53,7 @@ describe('pedidosService', () => {
     expect(db.rollbacks).toBe(1);
   });
 
-  test('rechaza productos inactivos', async () => {
+  it('rechaza productos inactivos', async () => {
     const { repos, db } = entorno();
     const servicio = crearPedidosService({ db, repos });
 
@@ -63,7 +63,7 @@ describe('pedidosService', () => {
     }, actor)).rejects.toMatchObject({ codigo: 'NO_ENCONTRADO' });
   });
 
-  test('revierte el pedido si falla el guardado del detalle', async () => {
+  it('revierte el pedido si falla el guardado del detalle', async () => {
     const { almacen, repos, db } = entorno();
     const servicio = crearPedidosService({ db, repos });
     almacen.fallarEn = 'agregarDetalles';
@@ -75,7 +75,7 @@ describe('pedidosService', () => {
     expect(db.rollbacks).toBe(1);
   });
 
-  test('permite avanzar y cancelar pedidos sin romper el flujo de estados', async () => {
+  it('permite avanzar y cancelar pedidos sin romper el flujo de estados', async () => {
     const { repos, db } = entorno();
     const servicio = crearPedidosService({ db, repos });
     const creado = await servicio.crear(pedidoBase, actor);
