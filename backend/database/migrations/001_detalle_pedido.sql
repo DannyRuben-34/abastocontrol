@@ -1,3 +1,5 @@
+USE abastocontrol;
+
 -- Agrega el detalle de productos a los pedidos existentes sin modificar pedidos anteriores.
 CREATE TABLE IF NOT EXISTS detalle_pedido (
   pedido_id INT NOT NULL,
