@@ -15,7 +15,7 @@ function crearAlmacen() {
       { id: 1, nombre: 'Admin', usuario: 'admin', hash: 'hash:Clave1234', rol: 'admin', activo: true, intentosFallidos: 0 },
       { id: 2, nombre: 'Vendedora', usuario: 'vende', hash: 'hash:Clave1234', rol: 'vendedor', activo: true, intentosFallidos: 0 },
     ],
-    ventas: [], detallesVenta: [], compras: [], detallesCompra: [], pedidos: [], cierres: [], bitacora: [], pagos: [],
+    ventas: [], detallesVenta: [], compras: [], detallesCompra: [], pedidos: [], detallesPedido: [], cierres: [], bitacora: [], pagos: [],
     totalesDia: [], fallarEn: null,
   };
 }
@@ -95,9 +95,23 @@ function crearRepos(a) {
       listar: async () => a.compras,
     },
     pedidos: {
-      obtener: async (id) => buscar(a.pedidos, id),
-      listar: async ({ estado }) => a.pedidos.filter((p) => !estado || p.estado === estado),
+      obtener: async (id) => {
+        const pedido = buscar(a.pedidos, id);
+        if (!pedido) return undefined;
+        const lineas = a.detallesPedido.filter((d) => d.pedidoId === Number(id));
+        return { ...pedido, lineas, total: lineas.reduce((s, l) => s + l.cantidad * l.precioUnitario, 0) };
+      },
+      listar: async ({ estado }) => a.pedidos
+        .filter((p) => !estado || p.estado === estado)
+        .map((p) => {
+          const lineas = a.detallesPedido.filter((d) => d.pedidoId === p.id);
+          return { ...p, lineas, total: lineas.reduce((s, l) => s + l.cantidad * l.precioUnitario, 0) };
+        }),
       crear: async (p) => { a.seq.pedido += 1; a.pedidos.push({ id: a.seq.pedido, ...p }); return a.seq.pedido; },
+      agregarDetalles: async (id, lineas) => {
+        fallar('agregarDetalles');
+        lineas.forEach((l) => a.detallesPedido.push({ pedidoId: id, ...l }));
+      },
       actualizarEstado: async (id, estado) => { buscar(a.pedidos, id).estado = estado; },
       vincularVenta: async (id, ventaId) => { buscar(a.pedidos, id).ventaId = ventaId; },
     },
