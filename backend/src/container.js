@@ -48,7 +48,7 @@ function crearServicios() {
     compras: crearComprasService({ db, repos }),
     clientes: crearClientesService({ db, repos }),
     ventas: crearVentasService({ db, repos }),
-    pedidos: crearPedidosService({ repos }),
+    pedidos: crearPedidosService({ db, repos }),
     cierres: crearCierreCajaService({ repos }),
     reportes: crearReportesService({ repos }),
   };
