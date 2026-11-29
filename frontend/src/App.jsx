@@ -119,15 +119,238 @@ function Pedidos({ notificar }) {
   const cambiar=async(p,tipo)=>{setProcesando(p.id);try{await api(`/pedidos/${p.id}/${tipo}`,{metodo:'PATCH'});notificar(tipo==='avanzar'?'Pedido actualizado.':'Pedido cancelado.','exito');await cargar();}catch(e){setError(e.message);}finally{setProcesando(null);}};
   return <div className="contenido-pagina"><Encabezado titulo="Pedidos" subtitulo="Organiza cada solicitud, desde su registro hasta la entrega." accion={<Boton icono="mas" onClick={()=>setModal(true)}>Nuevo pedido</Boton>}/><div className="mini-kpis mini-kpis-tres"><TarjetaKpi titulo="Pedidos totales" valor={pedidos.length} descripcion="Registros del sistema" icono="pedidos" color="azul"/><TarjetaKpi titulo="En proceso" valor={pendientes} descripcion="Pendientes de finalizar" icono="reloj" color="naranja"/><TarjetaKpi titulo="Entregados" valor={pedidos.filter(p=>p.estado==='entregado').length} descripcion="Pedidos completados" icono="check" color="turquesa"/></div><section className="panel tabla-panel"><div className="panel-encabezado"><div><span className="eyebrow">GESTIÓN DE SOLICITUDES</span><h2>Seguimiento de pedidos</h2></div><button className="boton-icono" onClick={cargar} aria-label="Actualizar pedidos"><Icono nombre="recargar"/></button></div><div className="tabla-filtros"><div className="pildoras">{[['todos','Todos'],['registrado','Registrados'],['en_preparacion','En preparación'],['listo','Listos'],['entregado','Entregados']].map(([id,label])=><button key={id} className={filtro===id?'pildora activa':'pildora'} onClick={()=>setFiltro(id)}>{label}</button>)}</div></div><Aviso texto={error}/>{cargando?<Cargando/>:visibles.length===0?<Vacio titulo="No hay pedidos en esta categoría" detalle="Crea un pedido nuevo o cambia el filtro." icono="pedidos"/>:<div className="tabla-scroll"><table className="tabla-datos"><thead><tr><th>Pedido</th><th>Cliente</th><th>Modalidad</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{visibles.map(p=><tr key={p.id}><td className="numero-negrita">#{String(p.id).padStart(4,'0')}</td><td>{p.cliente||`Cliente #${p.clienteId}`}</td><td>{p.modalidad==='reparto'?'Reparto':'Recojo en tienda'}</td><td>{fechaLegible(p.fechaCreacion)}</td><td><InsigniaEstado estado={p.estado}/></td><td><div className="fila-botones">{!['entregado','cancelado'].includes(p.estado)&&<><button className="btn-accion" disabled={procesando===p.id} onClick={()=>cambiar(p,'avanzar')}>Avanzar <Icono nombre="flecha" size={14}/></button><button className="boton-icono boton-peligro" disabled={procesando===p.id} onClick={()=>{if(window.confirm(`¿Cancelar el pedido #${p.id}?`))cambiar(p,'cancelar');}} aria-label={`Cancelar pedido ${p.id}`}><Icono nombre="cerrar" size={16}/></button></>}</div></td></tr>)}</tbody></table></div>}<div className="tabla-pie">{visibles.length} pedidos visibles</div></section>{modal&&<CrearPedido clientes={clientes} cerrar={()=>setModal(false)} guardar={async datos=>{await api('/pedidos',{metodo:'POST',cuerpo:datos});notificar('Pedido registrado.','exito');setModal(false);cargar();}}/>}</div>;
 }
-function CrearPedido({clientes,cerrar,guardar}){const[clienteId,setClienteId]=useState('');const[modalidad,setModalidad]=useState('recojo');const[notas,setNotas]=useState('');const[error,setError]=useState('');const[ocupado,setOcupado]=useState(false);return <Modal titulo="Nuevo pedido" subtitulo="Completa los datos para registrar una solicitud." cerrar={cerrar}><form onSubmit={async e=>{e.preventDefault();setOcupado(true);setError('');try{await guardar({clienteId:Number(clienteId),modalidad,notas});}catch(err){setError(err.message);}finally{setOcupado(false);}}} className="form-col"><label className="campo-label">Cliente<select required value={clienteId} onChange={e=>setClienteId(e.target.value)}><option value="">Seleccionar cliente</option>{clientes.map(c=><option value={c.id} key={c.id}>{c.nombre}</option>)}</select></label><label className="campo-label">Modalidad<select value={modalidad} onChange={e=>setModalidad(e.target.value)}><option value="recojo">Recojo en tienda</option><option value="reparto">Reparto a domicilio</option></select></label><label className="campo-label">Notas (opcional)<textarea maxLength={255} rows={4} value={notas} onChange={e=>setNotas(e.target.value)} placeholder="Indicaciones adicionales..."/></label><Aviso texto={error}/><div className="form-acciones"><Boton secundario type="button" onClick={cerrar}>Cancelar</Boton><Boton disabled={ocupado||!clienteId} type="submit">{ocupado?'Guardando...':'Registrar pedido'}</Boton></div></form></Modal>}
-function Reportes({ usuario, notificar }) {
-  const [desde,setDesde]=useState(inicioMes());const [hasta,setHasta]=useState(hoyISO());const [datos,setDatos]=useState(null);const [masVendidos,setMasVendidos]=useState([]);const [inventario,setInventario]=useState(null);const [error,setError]=useState('');const [cargando,setCargando]=useState(false);const [descargando,setDescargando]=useState(false);
-  const consultar=async()=>{setCargando(true);setError('');try{const promesas=[api(`/reportes/ventas?desde=${desde}&hasta=${hasta}`)];if(usuario.rol==='admin'){promesas.push(api(`/reportes/mas-vendidos?desde=${desde}&hasta=${hasta}&limite=5`));promesas.push(api('/reportes/inventario'));}const r=await Promise.all(promesas);setDatos(r[0]);setMasVendidos(r[1]?.filas||[]);setInventario(r[2]||null);}catch(e){setError(e.message);}finally{setCargando(false);}};
-  useEffect(()=>{consultar();},[]);
-  const exportar=async(tipo)=>{setDescargando(true);setError('');try{const respuesta=await fetch(`/api/reportes/exportar/${tipo}${tipo==='ventas'?`?desde=${desde}&hasta=${hasta}`:''}`,{headers:{Authorization:`Bearer ${obtenerToken()}`}});if(!respuesta.ok){const d=await respuesta.json().catch(()=>({}));throw new Error(d.error||'No se pudo descargar el reporte');}const blob=await respuesta.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`abastocontrol-${tipo}-${hoyISO()}.csv`;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);notificar('Reporte CSV descargado.','exito');}catch(e){setError(e.message);}finally{setDescargando(false);}};
-  const cantidad=datos?.filas?.reduce((s,f)=>s+Number(f.cantidad),0)||0;const promedio=cantidad?Number(datos.totalGeneral)/cantidad:0;
-  return <div className="contenido-pagina"><Encabezado titulo="Reportes y análisis" subtitulo="Convierte las operaciones de tu bodega en decisiones informadas." accion={usuario.rol==='admin'&&<Boton secundario icono="descargar" disabled={descargando||!datos} onClick={()=>exportar('ventas')}>Exportar ventas CSV</Boton>}/><section className="panel filtro-reporte"><div className="reporte-texto"><span className="eyebrow">PERIODO DE ANÁLISIS</span><strong>Filtrar información</strong></div><label className="campo-label">Desde<input type="date" value={desde} onChange={e=>setDesde(e.target.value)}/></label><label className="campo-label">Hasta<input type="date" value={hasta} onChange={e=>setHasta(e.target.value)}/></label><Boton icono="lupa" onClick={consultar} disabled={cargando||!desde||!hasta||desde>hasta}>{cargando?'Consultando...':'Consultar'}</Boton></section><Aviso texto={error}/><div className="mini-kpis mini-kpis-tres"><TarjetaKpi titulo="Ventas del periodo" valor={datos?cantidad:'—'} descripcion="Operaciones registradas" icono="ventas" color="azul"/><TarjetaKpi titulo="Ingresos del periodo" valor={datos?dinero(datos.totalGeneral):'—'} descripcion="Ventas confirmadas" icono="reportes" color="turquesa"/><TarjetaKpi titulo="Ticket promedio" valor={datos?dinero(promedio):'—'} descripcion="Ingreso medio por venta" icono="grafico" color="violeta"/></div><div className="resumen-dos"><section className="panel"><div className="panel-encabezado"><div><span className="eyebrow">EVOLUCIÓN</span><h2>Ventas por día</h2></div><span className="etiqueta-clara">{fechaLegible(desde)} — {fechaLegible(hasta)}</span></div>{cargando?<Cargando/>:!datos?.filas?.length?<Vacio titulo="Sin ventas en este periodo" detalle="Prueba con otro rango de fechas." icono="reportes"/>:<div className="tabla-scroll"><table className="tabla-datos tabla-compacta"><thead><tr><th>Fecha</th><th>N.º de ventas</th><th className="texto-derecha">Monto total</th></tr></thead><tbody>{datos.filas.map((f,i)=><tr key={`${f.fecha}-${i}`}><td>{fechaLegible(f.fecha)}</td><td>{f.cantidad}</td><td className="texto-derecha numero-negrita">{dinero(f.total)}</td></tr>)}</tbody><tfoot><tr><td>Total</td><td>{cantidad}</td><td className="texto-derecha">{dinero(datos.totalGeneral)}</td></tr></tfoot></table></div>}</section><section className="panel"><div className="panel-encabezado"><div><span className="eyebrow">RANKING DE PRODUCTOS</span><h2>Más vendidos</h2></div></div>{usuario.rol!=='admin'?<Vacio titulo="Acceso de administrador" detalle="Este reporte requiere permisos de administración." icono="escudo"/>:cargando?<Cargando/>:masVendidos.length===0?<Vacio titulo="Sin productos vendidos" detalle="No se registraron productos en este periodo." icono="caja"/>:<div className="ranking-lista">{masVendidos.map((p,i)=>{const max=Math.max(...masVendidos.map(v=>v.unidades),1);return <div className="ranking-fila" key={p.codigo}><span className="ranking-numero">{String(i+1).padStart(2,'0')}</span><div className="ranking-centro"><div><strong>{p.nombre}</strong><small>{p.unidades} unidades</small></div><div className="ranking-fondo"><div style={{width:`${p.unidades/max*100}%`}}/></div></div><strong>{dinero(p.monto)}</strong></div>})}</div>}</section></div>{usuario.rol==='admin'&&<section className="panel reporte-inventario"><div><span className="eyebrow">VALORIZACIÓN DE MERCADERÍA</span><h2>Valor del inventario</h2><p>Valor estimado según el costo unitario registrado en MySQL.</p></div><div className="reporte-valor"><strong>{inventario?dinero(inventario.valorTotal):'—'}</strong><Boton secundario icono="descargar" disabled={descargando||!inventario} onClick={()=>exportar('inventario')}>Descargar CSV</Boton></div></section>}</div>;
+function CrearPedido({clientes,productos,cerrar,guardar}){
+  const [clienteId,setClienteId]=useState('');
+  const [modalidad,setModalidad]=useState('recojo');
+  const [notas,setNotas]=useState('');
+  const [busqueda,setBusqueda]=useState('');
+  const [lineas,setLineas]=useState([]);
+  const [error,setError]=useState('');
+  const [ocupado,setOcupado]=useState(false);
+  const visibles=useMemo(()=>productos.filter(p=>(p.nombre+' '+p.codigo).toLowerCase().includes(busqueda.toLowerCase())),[productos,busqueda]);
+  const total=lineas.reduce((s,l)=>s+(Number(l.precio)*l.cantidad),0);
+  const unidades=lineas.reduce((s,l)=>s+l.cantidad,0);
+
+  function agregar(producto){
+    const actual=lineas.find(l=>l.productoId===producto.id);
+    if(Number(producto.stock)<1){setError('Este producto no tiene stock disponible.');return;}
+    if(actual&&actual.cantidad>=Number(producto.stock)){setError('La cantidad supera el stock disponible de '+producto.nombre+'.');return;}
+    setError('');
+    setLineas(actual
+      ?lineas.map(l=>l.productoId===producto.id?{...l,cantidad:l.cantidad+1}:l)
+      :[...lineas,{productoId:producto.id,codigo:producto.codigo,nombre:producto.nombre,precio:Number(producto.precioVenta),cantidad:1}]);
+  }
+
+  function modificar(productoId,delta){
+    const actual=lineas.find(l=>l.productoId===productoId);
+    const producto=productos.find(p=>p.id===productoId);
+    if(!actual||!producto)return;
+    const cantidad=actual.cantidad+delta;
+    if(cantidad>Number(producto.stock)){setError('No hay stock suficiente para esa cantidad.');return;}
+    setError('');
+    setLineas(cantidad<1
+      ?lineas.filter(l=>l.productoId!==productoId)
+      :lineas.map(l=>l.productoId===productoId?{...l,cantidad}:l));
+  }
+
+  async function enviar(e){
+    e.preventDefault();
+    if(!clienteId){setError('Selecciona un cliente.');return;}
+    if(!lineas.length){setError('Agrega al menos un producto al pedido.');return;}
+    setOcupado(true);setError('');
+    try{
+      await guardar({
+        clienteId:Number(clienteId),
+        modalidad,
+        notas,
+        lineas:lineas.map(l=>({productoId:l.productoId,cantidad:l.cantidad}))
+      });
+    }catch(err){setError(err.message);}
+    finally{setOcupado(false);}
+  }
+
+  return <Modal titulo="Nuevo pedido" subtitulo="Selecciona el cliente y agrega los productos solicitados." cerrar={cerrar}>
+    <form onSubmit={enviar} className="form-col">
+      <div className="pedido-form-grid">
+        <label className="campo-label">Cliente
+          <select required value={clienteId} onChange={e=>setClienteId(e.target.value)}>
+            <option value="">Seleccionar cliente</option>
+            {clientes.map(c=><option value={c.id} key={c.id}>{c.nombre}{c.telefono?' · '+c.telefono:''}</option>)}
+          </select>
+        </label>
+        <label className="campo-label">Modalidad
+          <select value={modalidad} onChange={e=>setModalidad(e.target.value)}>
+            <option value="recojo">Recojo en tienda</option>
+            <option value="reparto">Reparto a domicilio</option>
+          </select>
+        </label>
+      </div>
+
+      <section className="pedido-selector">
+        <div className="pedido-subtitulo">
+          <div><strong>Agregar productos</strong><small>Busca por nombre o código y selecciona los artículos.</small></div>
+          <span className="etiqueta-clara">{productos.length} disponibles</span>
+        </div>
+        <div className="campo-busqueda pedido-busqueda"><Icono nombre="lupa"/><input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar producto o código..."/></div>
+        <div className="pedido-catalogo">
+          {visibles.length===0?<p className="pedido-ayuda">No hay productos que coincidan con la búsqueda.</p>:visibles.slice(0,18).map(p=>
+            <button type="button" className="pedido-producto" key={p.id} disabled={Number(p.stock)<1} onClick={()=>agregar(p)}>
+              <span className="pedido-producto-emoji">{emojiProducto(p.nombre)}</span>
+              <span className="pedido-producto-datos"><strong>{p.nombre}</strong><small>{p.codigo} · Stock: {p.stock}</small></span>
+              <span className="pedido-producto-precio"><strong>{dinero(p.precioVenta)}</strong><small>{Number(p.stock)>0?'Agregar':'Sin stock'}</small></span>
+            </button>
+          )}
+        </div>
+        <p className="pedido-ayuda">La disponibilidad se valida al registrar el pedido. El inventario se descuenta al registrar la venta.</p>
+      </section>
+
+      <section className="pedido-carrito">
+        <div className="pedido-subtitulo"><div><strong>Productos del pedido</strong><small>{unidades} unidades seleccionadas</small></div><span className="etiqueta-clara">{lineas.length} artículos</span></div>
+        {lineas.length===0?<div className="pedido-carrito-vacio">Aún no agregaste productos.</div>:<div className="pedido-lineas">
+          {lineas.map(l=><div className="pedido-linea" key={l.productoId}>
+            <div className="pedido-linea-datos"><strong>{l.nombre}</strong><small>{l.codigo} · {dinero(l.precio)} c/u</small></div>
+            <div className="pedido-cantidad">
+              <button type="button" onClick={()=>modificar(l.productoId,-1)} aria-label={'Quitar una unidad de '+l.nombre}>−</button>
+              <span>{l.cantidad}</span>
+              <button type="button" onClick={()=>modificar(l.productoId,1)} aria-label={'Agregar una unidad de '+l.nombre}>+</button>
+            </div>
+            <strong className="pedido-subtotal">{dinero(l.precio*l.cantidad)}</strong>
+          </div>)}
+        </div>}
+        <div className="pedido-total"><span>Total estimado</span><strong>{dinero(total)}</strong></div>
+      </section>
+
+      <label className="campo-label">Notas (opcional)
+        <textarea maxLength={255} rows={3} value={notas} onChange={e=>setNotas(e.target.value)} placeholder="Indicaciones para preparar o entregar el pedido..."/>
+      </label>
+      <Aviso texto={error}/>
+      <div className="form-acciones">
+        <Boton secundario type="button" onClick={cerrar}>Cancelar</Boton>
+        <Boton disabled={ocupado||!clienteId||!lineas.length} type="submit">{ocupado?'Guardando...':'Registrar pedido'}</Boton>
+      </div>
+    </form>
+  </Modal>;
 }
+
+function DetallePedido({pedido,cerrar}){
+  const lineas=pedido.lineas||[];
+  return <Modal titulo={'Pedido #'+String(pedido.id).padStart(4,'0')} subtitulo="Detalle de productos y seguimiento de la solicitud." cerrar={cerrar}>
+    <div className="pedido-detalle">
+      <div className="pedido-detalle-meta">
+        <div><small>Cliente</small><strong>{pedido.cliente||('Cliente #'+pedido.clienteId)}</strong></div>
+        <div><small>Modalidad</small><strong>{pedido.modalidad==='reparto'?'Reparto a domicilio':'Recojo en tienda'}</strong></div>
+        <div><small>Fecha de registro</small><strong>{fechaLegible(pedido.fechaCreacion)}</strong></div>
+        <div><small>Estado</small><InsigniaEstado estado={pedido.estado}/></div>
+      </div>
+      <div className="pedido-subtitulo"><div><strong>Productos solicitados</strong><small>{lineas.reduce((s,l)=>s+Number(l.cantidad||0),0)} unidades</small></div></div>
+      {lineas.length===0?<div className="pedido-carrito-vacio">Este pedido antiguo no tiene productos asociados.</div>:<div className="pedido-lineas">
+        {lineas.map((l,i)=><div className="pedido-linea" key={l.productoId||i}>
+          <div className="pedido-linea-datos"><strong>{l.nombre}</strong><small>{l.codigo||'Producto'} · {dinero(l.precioUnitario)} c/u</small></div>
+          <span className="pedido-detalle-cantidad">× {l.cantidad}</span>
+          <strong className="pedido-subtotal">{dinero(Number(l.precioUnitario)*Number(l.cantidad))}</strong>
+        </div>)}
+      </div>}
+      <div className="pedido-total"><span>Total estimado</span><strong>{dinero(pedido.total)}</strong></div>
+      {pedido.notas&&<div className="pedido-notas"><small>Indicaciones</small><p>{pedido.notas}</p></div>}
+      <div className="form-acciones"><Boton secundario onClick={cerrar}>Cerrar</Boton></div>
+    </div>
+  </Modal>;
+}
+
+function Pedidos({ notificar }) {
+  const [pedidos,setPedidos]=useState([]);
+  const [clientes,setClientes]=useState([]);
+  const [productos,setProductos]=useState([]);
+  const [filtro,setFiltro]=useState('todos');
+  const [busqueda,setBusqueda]=useState('');
+  const [modal,setModal]=useState(false);
+  const [detalle,setDetalle]=useState(null);
+  const [cargando,setCargando]=useState(true);
+  const [error,setError]=useState('');
+  const [procesando,setProcesando]=useState(null);
+
+  const cargar=async()=>{
+    setCargando(true);
+    try{
+      const [a,b,c]=await Promise.all([api('/pedidos'),api('/clientes'),api('/productos')]);
+      setPedidos(a);setClientes(b);setProductos(c);setError('');
+    }catch(e){setError(e.message);}
+    finally{setCargando(false);}
+  };
+  useEffect(()=>{cargar();},[]);
+
+  const visibles=useMemo(()=>pedidos.filter(p=>{
+    const coincideEstado=filtro==='todos'||p.estado===filtro;
+    const texto=(String(p.id)+' '+(p.cliente||'')+' '+(p.modalidad||'')+' '+(p.lineas||[]).map(l=>l.nombre).join(' ')).toLowerCase();
+    return coincideEstado&&texto.includes(busqueda.toLowerCase());
+  }),[pedidos,filtro,busqueda]);
+  const pendientes=pedidos.filter(p=>!['cancelado','entregado'].includes(p.estado)).length;
+  const totalEntregado=pedidos.filter(p=>p.estado==='entregado').length;
+
+  const cambiar=async(p,tipo)=>{
+    setProcesando(p.id);setError('');
+    try{
+      await api('/pedidos/'+p.id+'/'+tipo,{metodo:'PATCH'});
+      notificar(tipo==='avanzar'?'Estado del pedido actualizado.':'Pedido cancelado.','exito');
+      await cargar();
+    }catch(e){setError(e.message);}
+    finally{setProcesando(null);}
+  };
+
+  async function guardar(datos){
+    await api('/pedidos',{metodo:'POST',cuerpo:datos});
+    notificar('Pedido registrado correctamente.','exito');
+    setModal(false);
+    await cargar();
+  }
+
+  return <div className="contenido-pagina">
+    <Encabezado titulo="Pedidos" subtitulo="Organiza cada solicitud, desde su registro hasta la entrega." accion={<Boton icono="mas" onClick={()=>setModal(true)}>Nuevo pedido</Boton>}/>
+    <div className="mini-kpis mini-kpis-tres">
+      <TarjetaKpi titulo="Pedidos totales" valor={pedidos.length} descripcion="Registros del sistema" icono="pedidos" color="azul"/>
+      <TarjetaKpi titulo="En proceso" valor={pendientes} descripcion="Pendientes de finalizar" icono="reloj" color="naranja"/>
+      <TarjetaKpi titulo="Entregados" valor={totalEntregado} descripcion="Pedidos completados" icono="check" color="turquesa"/>
+    </div>
+    <section className="panel tabla-panel">
+      <div className="panel-encabezado">
+        <div><span className="eyebrow">GESTIÓN DE SOLICITUDES</span><h2>Seguimiento de pedidos</h2></div>
+        <button className="boton-icono" onClick={cargar} aria-label="Actualizar pedidos"><Icono nombre="recargar"/></button>
+      </div>
+      <div className="tabla-filtros">
+        <div className="campo-busqueda"><Icono nombre="lupa"/><input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar pedido, cliente o producto..."/></div>
+        <div className="pildoras">
+          { [['todos','Todos'],['registrado','Registrados'],['en_preparacion','En preparación'],['listo','Listos'],['entregado','Entregados'],['cancelado','Cancelados']].map(([id,label])=><button key={id} className={filtro===id?'pildora activa':'pildora'} onClick={()=>setFiltro(id)}>{label}</button>) }
+        </div>
+      </div>
+      <Aviso texto={error}/>
+      {cargando?<Cargando/>:visibles.length===0?<Vacio titulo="No hay pedidos para mostrar" detalle="Registra un pedido o cambia los filtros de búsqueda." icono="pedidos"/>:
+        <div className="tabla-scroll"><table className="tabla-datos">
+          <thead><tr><th>Pedido</th><th>Cliente</th><th>Productos</th><th>Total</th><th>Modalidad</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead>
+          <tbody>{visibles.map(p=><tr key={p.id}>
+            <td className="numero-negrita">#{String(p.id).padStart(4,'0')}</td>
+            <td>{p.cliente||('Cliente #'+p.clienteId)}</td>
+            <td>{p.lineas&&p.lineas.length?p.lineas.slice(0,2).map(l=>l.nombre).join(', ')+(p.lineas.length>2?' +'+(p.lineas.length-2):''):'Sin productos'}</td>
+            <td className="numero-negrita">{dinero(p.total)}</td>
+            <td>{p.modalidad==='reparto'?'Reparto':'Recojo'}</td>
+            <td><InsigniaEstado estado={p.estado}/></td>
+            <td>{fechaLegible(p.fechaCreacion)}</td>
+            <td><div className="fila-botones">
+              <button className="btn-accion" onClick={()=>setDetalle(p)}><Icono nombre="ojo" size={14}/>Detalle</button>
+              {!['entregado','cancelado'].includes(p.estado)&&<>
+                <button className="btn-accion" disabled={procesando===p.id} onClick={()=>cambiar(p,'avanzar')}>Avanzar <Icono nombre="flecha" size={14}/></button>
+                <button className="boton-icono boton-peligro" disabled={procesando===p.id} onClick={()=>{if(window.confirm('¿Cancelar el pedido #'+p.id+'?'))cambiar(p,'cancelar');}} aria-label={'Cancelar pedido '+p.id}><Icono nombre="cerrar" size={16}/></button>
+              </>}
+            </div></td>
+          </tr>)}</tbody>
+        </table></div>}
+      <div className="tabla-pie">{visibles.length} pedidos visibles · {pendientes} pendientes</div>
+    </section>
+    {modal&&<CrearPedido clientes={clientes} productos={productos} cerrar={()=>setModal(false)} guardar={guardar}/>}
+    {detalle&&<DetallePedido pedido={detalle} cerrar={()=>setDetalle(null)}/>}
+  </div>;
+}
+
+
 function Clientes({ notificar }) {
   const [clientes,setClientes]=useState([]);const [buscar,setBuscar]=useState('');const [modal,setModal]=useState(false);const [cargando,setCargando]=useState(true);const [error,setError]=useState('');const cargar=async()=>{setCargando(true);try{setClientes(await api('/clientes'));setError('');}catch(e){setError(e.message);}finally{setCargando(false);}};useEffect(()=>{cargar();},[]);
   const visibles=clientes.filter(c=>`${c.nombre} ${c.telefono||''}`.toLowerCase().includes(buscar.toLowerCase()));
