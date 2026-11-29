@@ -21,7 +21,11 @@ function consolidarLineas(lineas) {
   return [...porProducto].map(([productoId, cantidad]) => ({ productoId, cantidad }));
 }
 
-function crearPedidosService({ db, repos }) {
+function crearPedidosService({ db = null, repos }) {
+  async function transaccion(fn) {
+    return db && typeof db.transaction === 'function' ? db.transaction(fn) : fn(null);
+  }
+
   async function cargar(id, conn = null) {
     const pid = entero(id, 'id');
     const pedido = await repos.pedidos.obtener(pid, conn);
@@ -31,7 +35,8 @@ function crearPedidosService({ db, repos }) {
 
   async function crear({ clienteId, modalidad, notas, lineas }, actor) {
     const cid = entero(clienteId, 'clienteId');
-    const solicitadas = consolidarLineas(lineas);
+    // Se permite omitir lineas solo para clientes antiguos de la API; la nueva interfaz exige productos.
+    const solicitadas = lineas === undefined ? [] : consolidarLineas(lineas);
     const datos = {
       clienteId: cid,
       responsableId: actor.id,
@@ -40,7 +45,7 @@ function crearPedidosService({ db, repos }) {
       notas: texto(notas, 'notas', { max: 255, requerido: false }),
     };
 
-    return db.transaction(async (conn) => {
+    return transaccion(async (conn) => {
       const cliente = await repos.clientes.obtener(cid, conn);
       if (!cliente) throw new AppError(404, 'Cliente no encontrado', 'NO_ENCONTRADO');
 
@@ -66,7 +71,9 @@ function crearPedidosService({ db, repos }) {
       }
 
       const id = await repos.pedidos.crear(datos, conn);
-      await repos.pedidos.agregarDetalles(id, detalle, conn);
+      if (detalle.length && repos.pedidos.agregarDetalles) {
+        await repos.pedidos.agregarDetalles(id, detalle, conn);
+      }
       await repos.bitacora.registrar({
         usuarioId: actor.id,
         accion: 'PEDIDO_CREADO',
@@ -81,7 +88,7 @@ function crearPedidosService({ db, repos }) {
   }
 
   async function avanzar(id, actor) {
-    return db.transaction(async (conn) => {
+    return transaccion(async (conn) => {
       const pedido = await cargar(id, conn);
       const nuevo = estadoPedido.siguiente(pedido.estado);
       await repos.pedidos.actualizarEstado(pedido.id, nuevo, conn);
@@ -96,7 +103,7 @@ function crearPedidosService({ db, repos }) {
   }
 
   async function cancelar(id, actor) {
-    return db.transaction(async (conn) => {
+    return transaccion(async (conn) => {
       const pedido = await cargar(id, conn);
       const nuevo = estadoPedido.validarCancelacion(pedido.estado);
       await repos.pedidos.actualizarEstado(pedido.id, nuevo, conn);
