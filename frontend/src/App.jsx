@@ -146,7 +146,7 @@ function CrearPedido({clientes,productos,cerrar,guardar}){
     const producto=productos.find(p=>p.id===productoId);
     if(!actual||!producto)return;
     const cantidad=actual.cantidad+delta;
-    if(cantidad>Number(producto.stock)){setError('No hay stock suficiente para esa cantidad.');return;}
+    if(delta>0&&cantidad>Number(producto.stock)){setError('No hay stock suficiente para esa cantidad.');return;}
     setError('');
     setLineas(cantidad<1
       ?lineas.filter(l=>l.productoId!==productoId)
@@ -189,7 +189,7 @@ function CrearPedido({clientes,productos,cerrar,guardar}){
       <section className="pedido-selector">
         <div className="pedido-subtitulo">
           <div><strong>Agregar productos</strong><small>Busca por nombre o código y selecciona los artículos.</small></div>
-          <span className="etiqueta-clara">{productos.length} disponibles</span>
+          <span className="etiqueta-clara">{productos.filter(p=>Number(p.stock)>0).length} con stock</span>
         </div>
         <div className="campo-busqueda pedido-busqueda"><Icono nombre="lupa"/><input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar producto o código..."/></div>
         <div className="pedido-catalogo">
