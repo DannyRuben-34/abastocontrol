@@ -20,8 +20,9 @@ Patrones aplicados: Repository, Service Layer, Chain of Responsibility (middlewa
 ## Puesta en marcha
 
 1. Crear la base de datos: ejecutar `backend/database/schema.sql` y luego `backend/database/seed.sql` en MySQL 8.
-2. Crear un usuario MySQL con permisos solo sobre `abastocontrol` (no use `root` en la aplicación).
-3. En `backend/`: copiar `.env.example` a `.env`, completar los valores (clave JWT de 32 caracteres o más, contraseña de la base y `ADMIN_CONTRASENA` con letras y números) y ejecutar:
+2. Si la base ya existía antes de la mejora de pedidos, ejecutar una sola vez `backend/database/migrations/001_detalle_pedido.sql`. En instalaciones nuevas, la tabla ya viene en `schema.sql`.
+3. Crear un usuario MySQL con permisos solo sobre `abastocontrol` (no use `root` en la aplicación).
+4. En `backend/`: copiar `.env.example` a `.env`, completar los valores (clave JWT de 32 caracteres o más, contraseña de la base y `ADMIN_CONTRASENA` con letras y números) y ejecutar:
 
 ```
 npm install
@@ -29,7 +30,7 @@ npm run crear-admin
 npm run dev
 ```
 
-4. En `frontend/`: `npm install` y `npm run dev` (abre en http://localhost:5173 y envía /api al backend).
+5. En `frontend/`: `npm install` y `npm run dev` (abre en http://localhost:5173 y envía /api al backend).
 5. Después del primer `npm install`, suba `package-lock.json` al repositorio (lo exige `npm ci` en el CI).
 
 ## Pruebas y calidad
@@ -70,3 +71,12 @@ Ramas: `main` (estable), `develop` (integración) y una rama `feature/rf-XX-nomb
 - RF-14: la exportación a hoja de cálculo se entrega en CSV (abre en Excel); falta la exportación a PDF.
 - Pruebas contra MySQL real, de rendimiento y de seguridad (Unidad III).
 - Integración con HTTPS en el despliegue final.
+
+
+## Mejora del módulo Pedidos
+
+- Cada pedido guarda uno o varios productos, cantidades y precios unitarios del momento de registro.
+- El sistema calcula el total y permite consultar el detalle del pedido.
+- La API valida cliente, productos activos y stock disponible dentro de una transacción.
+- Crear un pedido no descuenta stock; el descuento ocurre al registrar la venta, evitando duplicar el movimiento de inventario.
+- Los pedidos antiguos se conservan y aparecen sin detalle de productos.
