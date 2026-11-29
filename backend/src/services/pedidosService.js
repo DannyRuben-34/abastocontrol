@@ -11,6 +11,9 @@ function consolidarLineas(lineas) {
   }
   const porProducto = new Map();
   for (const linea of lineas) {
+    if (!linea || typeof linea !== 'object') {
+      throw new AppError(400, 'Cada línea del pedido debe contener un producto y una cantidad', 'DATO_INVALIDO');
+    }
     const productoId = entero(linea.productoId, 'productoId');
     const cantidad = entero(linea.cantidad, 'cantidad');
     porProducto.set(productoId, (porProducto.get(productoId) || 0) + cantidad);
