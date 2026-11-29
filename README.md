@@ -31,7 +31,7 @@ npm run dev
 ```
 
 5. En `frontend/`: `npm install` y `npm run dev` (abre en http://localhost:5173 y envía /api al backend).
-5. Después del primer `npm install`, suba `package-lock.json` al repositorio (lo exige `npm ci` en el CI).
+6. Después del primer `npm install`, suba `package-lock.json` al repositorio (lo exige `npm ci` en el CI).
 
 ## Pruebas y calidad
 
